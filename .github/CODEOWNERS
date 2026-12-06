@@ -1,0 +1,13 @@
+# Who must approve a change before it merges.
+#
+# The main ruleset requires one approval from a code owner, so every PR here
+# needs a review from someone listed below, and an author cannot approve their
+# own PR. This mirrors village-chat/edgedive-monorepo's CODEOWNERS, which lists
+# the same people. The monorepo lists only sensitive paths because an AI reviewer
+# may approve the rest there; this repository has no AI reviewer, and everything
+# in it ships to customers, so every path is owned.
+#
+# GitHub reads this file from the PR's base branch; the last matching line wins.
+# List only humans with write access here, never a bot or App.
+
+*    @nimeshmc @harshpatel333 @deepanmehta
