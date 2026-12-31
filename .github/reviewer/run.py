@@ -38,7 +38,7 @@ def payload(revision, current, metadata, result, event_id, *, approvals=False, a
     run_id = int(os.environ.get("GITHUB_RUN_ID", "0"))
     recommendation = evaluate(result, metadata, run_id=run_id)
     approve = approvals and recommendation["verdict"] == "APPROVE"
-    adverse = approvals and recommendation["verdict"] == "REQUEST_CHANGES"
+    adverse = recommendation["verdict"] == "REQUEST_CHANGES"
     body = recommendation["summary"]
     details = recommendation.get("details", "")
     # No workflow output or model text can supply arbitrary GitHub request fields.

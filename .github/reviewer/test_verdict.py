@@ -626,6 +626,8 @@ class ConfirmationTests(unittest.TestCase):
             self.assertEqual(self.review(reply(NATURAL, **changes))["verdict"], "REQUEST_CHANGES")
         self.assertEqual(self.review(reply(NATURAL), quote="Yes")["verdict"], "REQUEST_CHANGES")
         self.assertEqual(self.review(reply("I confirm P1."), quote=NATURAL)["verdict"], "REQUEST_CHANGES")
+        # Human maintainer logins ending in "bot" (authenticated by context.role) are accepted.
+        self.assertEqual(self.review(reply(NATURAL, author="talbot"))["verdict"], "APPROVE")
 
     def test_reviewer_reassesses_confirmation_after_a_push(self):
         note = reply("That default and the override work for me.")

@@ -153,6 +153,13 @@ class Delivery(unittest.TestCase):
     def test_later_warning_replaces_an_approval_on_the_same_commit(self):
         self.assertEqual(self.submit(prior_approval=True, result=dict(
             sample_result(), findings=[finding()])), "superseded")
+        # Even after switching to feedback mode, an adverse review supersedes
+        # an earlier approval from this App on the same commit.
+        self.assertEqual(self.submit(enabled=False, prior_approval=True, result=dict(
+            sample_result(), findings=[finding()])), "superseded")
+        # Without a prior approval on this commit, feedback mode still comments.
+        self.assertFalse(self.submit(enabled=False, prior_approval=False, result=dict(
+            sample_result(), findings=[finding()])))
 
     def test_incomplete_review_preserves_blocking_finding(self):
         result = dict(sample_result(), complete=False, findings=[finding("ERROR")])

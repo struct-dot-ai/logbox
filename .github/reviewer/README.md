@@ -70,7 +70,9 @@ optionally configure the `struct-review` environment (restricted to branch `main
 3. Control review mode with the repository variable `STRUCT_REVIEW_MODE`:
    - unset (default): runs in `feedback` mode (posts structured reviews and
      findings as comments without submitting `APPROVE`).
-   - `feedback`: comments only.
+   - `feedback`: comments only, except a later WARNING/ERROR verdict still
+     supersedes an existing `APPROVED` review from this App on the same commit
+     with `CHANGES_REQUESTED`.
    - `approve`: allows eligible automated approvals (human code-owner approval
      remains mandatory via `CODEOWNERS`).
    - any other value (for example `off` or `disabled`): disables the workflow.

@@ -283,12 +283,7 @@ def replies(c, old):
         stream = match[1]
         seen[stream] = max(seen.get(stream, 0), number)
         author = comment["author"].casefold()
-        if (
-            comment["maintainer"] is True
-            and LOGIN.fullmatch(author)
-            and not author.endswith("bot")
-            and author not in {"codex", "copilot", "dependabot", "github-actions"}
-        ):
+        if comment["maintainer"] is True and LOGIN.fullmatch(author):
             require(type(comment["body"]) is str)
             comments[number] = (stream, comment)
     return seen, comments

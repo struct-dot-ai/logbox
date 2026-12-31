@@ -19,8 +19,7 @@ jobs:
       github.run_attempt == 1 &&
       github.event_name == 'issue_comment' && github.event.issue.pull_request &&
       github.event.sender.type == 'User' &&
-      (github.event.comment.body == '/review' || startsWith(github.event.comment.body, '/review ')) &&
-      contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)
+      (github.event.comment.body == '/review' || startsWith(github.event.comment.body, '/review '))
     # Coalesce duplicate requests only. An older event must never cancel a newer head.
     # Stale heads are discarded on collection and immediately before delivery.
     concurrency:

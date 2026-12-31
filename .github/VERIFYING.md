@@ -16,11 +16,11 @@ what you checked (for example, `Live verification: not needed — docs only`).
 | Change | What to show |
 | --- | --- |
 | Collector (`src/collector.rs`) | Pipe a synthetic stream (including edge cases such as rapid bursts, long lines, or EOF/SIGINT) through the built `logbox collect` binary and query the stored lines with `logbox logs` / `logbox stats`. |
-| SQLite schema or queries (`src/db.rs`) | Run CLI queries (`logs`, `search`, `sessions`, `stats`) against a disposable database (`--db` or temp `HOME`), including invalid inputs, pagination boundaries, and special SQL/LIKE characters. |
+| SQLite schema or queries (`src/db.rs`) | Run CLI queries (`logs`, `search`, `sessions`, `stats`) against a disposable database using a temporary `HOME`, including invalid inputs, pagination boundaries, and special SQL/LIKE characters. |
 | Git metadata (`src/git.rs`) | Run `logbox collect` inside a real git repo and outside a git repo (detached HEAD, non-git dir) and verify `logbox sessions --json` fields. |
 | MCP server (`src/server.rs`) | Launch `logbox serve` over stdio and send synthetic JSON-RPC tool requests (`list_logs`, `search_logs`, `list_sessions`, `session_stats`), showing valid and error responses. |
 | Release or CI workflows (`.github/workflows/*`) | Run `actionlint` locally and link the CI run exercising the changed workflow step. Note tag-only release steps that cannot run on PRs. |
-| Reviewer code (`.github/reviewer/*`) | Run the offline reviewer test suite and `mapper.py check` and report the test count and result. |
+| Reviewer code (`.github/reviewer/*`) | Run the offline reviewer test suite and `mapper.py check`, report the test count and result, and when execution, GitHub API queries, or delivery change, include live or read-only integration probe results (or note what requires post-merge/maintainer rehearsal). |
 
 ## Repository checks
 
