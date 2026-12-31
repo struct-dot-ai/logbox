@@ -37,7 +37,7 @@ jobs:
     steps:
       - name: Authorize the /review request
         id: authorize
-        uses: actions/github-script@v8
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
         env:
           REVIEW_BOT: ${{ vars.PR_REVIEW_BOT || 'review-monkey[bot]' }}
         with:
@@ -160,7 +160,7 @@ jobs:
       # Secrets: PR_REVIEW_GH_APP_CLIENT_ID, PR_REVIEW_GH_APP_PRIVATE_KEY.
       - name: Mint read-only GitHub App token
         id: review-gh-read
-        uses: actions/create-github-app-token@v3
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3
         with:
           client-id: ${{ secrets.PR_REVIEW_GH_APP_CLIENT_ID }}
           private-key: ${{ secrets.PR_REVIEW_GH_APP_PRIVATE_KEY }}
@@ -175,7 +175,7 @@ jobs:
 
       - name: Mint write GitHub App token (start of run)
         id: review-gh-start
-        uses: actions/create-github-app-token@v3
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3
         with:
           client-id: ${{ secrets.PR_REVIEW_GH_APP_CLIENT_ID }}
           private-key: ${{ secrets.PR_REVIEW_GH_APP_PRIVATE_KEY }}
@@ -190,7 +190,7 @@ jobs:
 
       - name: Add initial reaction
         id: initial_reaction
-        uses: actions/github-script@v8
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
         with:
           github-token: ${{ steps.review-gh-start.outputs.token }}
           script: |
@@ -241,7 +241,7 @@ jobs:
       # head SHA so the review shows in the PR's Checks.
       - name: Start check run
         id: check
-        uses: actions/github-script@v8
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
         env:
           HEAD_SHA: ${{ steps.meta.outputs.head_sha }}
         with:
@@ -262,7 +262,7 @@ jobs:
       # the PR must not be able to supply them. The reviewer reads PR files as
       # git objects.
       - name: Checkout base commit
-        uses: actions/checkout@v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           ref: ${{ steps.meta.outputs.base_sha }}
           fetch-depth: 0
@@ -773,7 +773,7 @@ jobs:
       - name: Mint write GitHub App token (posting)
         id: review-gh-write
         if: always()
-        uses: actions/create-github-app-token@v3
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3
         with:
           client-id: ${{ secrets.PR_REVIEW_GH_APP_CLIENT_ID }}
           private-key: ${{ secrets.PR_REVIEW_GH_APP_PRIVATE_KEY }}
@@ -787,7 +787,7 @@ jobs:
 
       - name: Post Codex feedback
         id: post
-        uses: actions/github-script@v8
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
         env:
           HEAD_SHA: ${{ steps.meta.outputs.head_sha }}
           REACTION_ID: ${{ steps.initial_reaction.outputs.reaction_id }}
@@ -1217,7 +1217,7 @@ jobs:
 
       - name: Handle failure
         if: failure() && steps.review-gh-write.outputs.token
-        uses: actions/github-script@v8
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
         env:
           REACTION_ID: ${{ steps.initial_reaction.outputs.reaction_id }}
         with:
@@ -1251,7 +1251,7 @@ jobs:
       # Close out the App-owned `PR Review` check.
       - name: Finish check run
         if: always() && steps.check.outputs.check_run_id && steps.review-gh-write.outputs.token
-        uses: actions/github-script@v8
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
         env:
           CHECK_RUN_ID: ${{ steps.check.outputs.check_run_id }}
           JOB_STATUS: ${{ job.status }}

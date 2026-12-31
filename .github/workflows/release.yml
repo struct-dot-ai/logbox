@@ -15,8 +15,7 @@
 
 name: Release
 permissions:
-  "contents": "write"
-  "id-token": "write"
+  contents: read
 
 # This task will run whenever you push a git tag that looks like a version
 # like "1.0.0", "v0.1.0-prerelease.1", "my-app/0.1.0", "releases/v1.0.0", etc.
@@ -27,7 +26,7 @@ permissions:
 # If PACKAGE_NAME is specified, then the announcement will be for that
 # package (erroring out if it doesn't have the given version or isn't dist-able).
 #
-# If PACKAGE_NAME isn't specified, then the announcement will be for all
+# If PACKAGE_NAME is not specified, then the announcement will be for all
 # (dist-able) packages in the workspace with that version (this mode is
 # intended for workspaces with only one dist-able package, or with all dist-able
 # packages versioned/released in lockstep).
@@ -49,6 +48,7 @@ jobs:
   # Run 'dist plan' (or host) to determine what tasks we need to do
   plan:
     runs-on: "ubuntu-22.04"
+    timeout-minutes: 15
     outputs:
       val: ${{ steps.plan.outputs.manifest }}
       tag: ${{ !github.event.pull_request && github.ref_name || '' }}
@@ -57,17 +57,25 @@ jobs:
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
           submodules: recursive
       - name: Install dist
-        # we specify bash to get pipefail; it guards against the `curl` command
-        # failing. otherwise `sh` won't catch that `curl` returned non-0
         shell: bash
-        run: "curl --proto '=https' --tlsv1.2 -LsSf https://github.com/axodotdev/cargo-dist/releases/download/v0.31.0/cargo-dist-installer.sh | sh"
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/cargo-dist-x86_64-unknown-linux-gnu.tar.xz"
+          curl --proto '=https' --tlsv1.2 --fail --silent --show-error --location --retry 3 \
+            https://github.com/axodotdev/cargo-dist/releases/download/v0.31.0/cargo-dist-x86_64-unknown-linux-gnu.tar.xz \
+            -o "$archive"
+          echo "cd355dab0b4c02fb59038fef87655550021d07f45f1d82f947a34ef98560abb8  $archive" | sha256sum -c -
+          mkdir -p "$HOME/.cargo/bin"
+          tar -xJf "$archive" -C "$HOME/.cargo/bin" --strip-components=1 cargo-dist-x86_64-unknown-linux-gnu/dist
+          chmod +x "$HOME/.cargo/bin/dist"
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
       - name: Cache dist
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: cargo-dist-cache
           path: ~/.cargo/bin/dist
@@ -83,7 +91,7 @@ jobs:
           cat plan-dist-manifest.json
           echo "manifest=$(jq -c "." plan-dist-manifest.json)" >> "$GITHUB_OUTPUT"
       - name: "Upload dist-manifest.json"
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: artifacts-plan-dist-manifest
           path: plan-dist-manifest.json
@@ -95,6 +103,7 @@ jobs:
     needs:
       - plan
     if: ${{ fromJson(needs.plan.outputs.val).ci.github.artifacts_matrix.include != null && (needs.plan.outputs.publishing == 'true' || fromJson(needs.plan.outputs.val).ci.github.pr_run_mode == 'upload') }}
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       # Target platforms/runners are computed by dist in create-release.
@@ -117,22 +126,108 @@ jobs:
       - name: enable windows longpaths
         run: |
           git config --global core.longpaths true
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
           submodules: recursive
       - name: Install Rust non-interactively if not already installed
         if: ${{ matrix.container }}
+        shell: sh
         run: |
+          set -eu
           if ! command -v cargo > /dev/null 2>&1; then
-            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
-            echo "$HOME/.cargo/bin" >> $GITHUB_PATH
+            case "$(uname -m)" in
+              x86_64)
+                rustup_arch="x86_64-unknown-linux-gnu"
+                rustup_sha256="dd881cd289f588cae10e098b675fe77e2dc66cba7246a2ef2381f33a0f363c13"
+                ;;
+              aarch64|arm64)
+                rustup_arch="aarch64-unknown-linux-gnu"
+                rustup_sha256="62688ed6e38d7331725d3d7d6029811188350be85d74f07f6edf22929a8a9125"
+                ;;
+              *)
+                echo "Unsupported architecture: $(uname -m)" >&2
+                exit 1
+                ;;
+            esac
+            rustup_bin="$RUNNER_TEMP/rustup-init"
+            curl --proto '=https' --tlsv1.2 --fail --silent --show-error --location --retry 3 \
+              "https://static.rust-lang.org/rustup/archive/1.29.4/${rustup_arch}/rustup-init" \
+              -o "$rustup_bin"
+            echo "${rustup_sha256}  ${rustup_bin}" | sha256sum -c -
+            chmod +x "$rustup_bin"
+            "$rustup_bin" -y
+            echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
           fi
-      - name: Install dist
-        run: ${{ matrix.install_dist.run }}
+      - name: Install dist (Unix)
+        if: runner.os != 'Windows'
+        shell: bash
+        env:
+          DIST_HOST: ${{ matrix.host }}
+        run: |
+          set -euo pipefail
+          case "$DIST_HOST" in
+            aarch64-apple-darwin)
+              sha256="decb01c64c12501931c3cac3111b368a7f48adf8d9e65455c08e5757b9a1fd6f"
+              ;;
+            aarch64-unknown-linux-gnu)
+              sha256="382cc29ff91ef12a5bf78ad8ee1804661d24e2fbe64b1bdedd6078723b677ae5"
+              ;;
+            aarch64-unknown-linux-musl)
+              sha256="2ce8104f4e10cbcb4b46eb892dd17b84237d8477f2de7aa024ce5a897447a489"
+              ;;
+            x86_64-apple-darwin)
+              sha256="fd4d8f9f07802359cbcdc52bac3abd7d5201c4b73a7cbcdd6faca2232a389f0c"
+              ;;
+            x86_64-unknown-linux-gnu)
+              sha256="cd355dab0b4c02fb59038fef87655550021d07f45f1d82f947a34ef98560abb8"
+              ;;
+            x86_64-unknown-linux-musl)
+              sha256="1d46b93a785e8b666c0e7add581d747d53c3f29589cc3ef9aee60341ad899023"
+              ;;
+            *)
+              echo "Unsupported cargo-dist host: $DIST_HOST" >&2
+              exit 1
+              ;;
+          esac
+          archive="$RUNNER_TEMP/cargo-dist-${DIST_HOST}.tar.xz"
+          curl --proto '=https' --tlsv1.2 --fail --silent --show-error --location --retry 3 \
+            "https://github.com/axodotdev/cargo-dist/releases/download/v0.31.0/cargo-dist-${DIST_HOST}.tar.xz" \
+            -o "$archive"
+          if command -v sha256sum > /dev/null 2>&1; then
+            echo "${sha256}  ${archive}" | sha256sum -c -
+          else
+            echo "${sha256}  ${archive}" | shasum -a 256 -c -
+          fi
+          mkdir -p "$HOME/.cargo/bin"
+          tar -xJf "$archive" -C "$HOME/.cargo/bin" --strip-components=1 "cargo-dist-${DIST_HOST}/dist"
+          chmod +x "$HOME/.cargo/bin/dist"
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+      - name: Install dist (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          DIST_HOST: ${{ matrix.host }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:DIST_HOST -ne 'x86_64-pc-windows-msvc') {
+            throw "Unsupported cargo-dist Windows host: $($env:DIST_HOST)"
+          }
+          $expected = 'a14e17557b269b101405e0cc6b647581d56313c954a51c7fddd423bba21e17b2'
+          $archive = Join-Path $env:RUNNER_TEMP "cargo-dist-$($env:DIST_HOST).zip"
+          Invoke-WebRequest -Uri "https://github.com/axodotdev/cargo-dist/releases/download/v0.31.0/cargo-dist-$($env:DIST_HOST).zip" -OutFile $archive
+          $actual = (Get-FileHash -Path $archive -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($actual -ne $expected) {
+            throw "SHA-256 mismatch for cargo-dist archive: expected $expected, got $actual"
+          }
+          $dest = Join-Path $env:USERPROFILE '.cargo\bin'
+          New-Item -ItemType Directory -Force -Path $dest | Out-Null
+          Expand-Archive -Path $archive -DestinationPath "$($env:RUNNER_TEMP)\cargo-dist" -Force
+          Copy-Item -Path (Join-Path $env:RUNNER_TEMP 'cargo-dist\dist.exe') -Destination (Join-Path $dest 'dist.exe') -Force
+          Add-Content -Path $env:GITHUB_PATH -Value $dest
       # Get the dist-manifest
       - name: Fetch local artifacts
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           pattern: artifacts-*
           path: target/distrib/
@@ -159,7 +254,7 @@ jobs:
 
           cp dist-manifest.json "$BUILD_MANIFEST_NAME"
       - name: "Upload artifacts"
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: artifacts-build-local-${{ join(matrix.targets, '_') }}
           path: |
@@ -172,23 +267,24 @@ jobs:
       - plan
       - build-local-artifacts
     runs-on: "ubuntu-22.04"
+    timeout-minutes: 15
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       BUILD_MANIFEST_NAME: target/distrib/global-dist-manifest.json
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
           submodules: recursive
       - name: Install cached dist
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           name: cargo-dist-cache
           path: ~/.cargo/bin/
       - run: chmod +x ~/.cargo/bin/dist
       # Get all the local artifacts for the global tasks to use (for e.g. checksums)
       - name: Fetch local artifacts
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           pattern: artifacts-*
           path: target/distrib/
@@ -206,12 +302,13 @@ jobs:
 
           cp dist-manifest.json "$BUILD_MANIFEST_NAME"
       - name: "Upload artifacts"
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: artifacts-build-global
           path: |
             ${{ steps.cargo-dist.outputs.paths }}
             ${{ env.BUILD_MANIFEST_NAME }}
+
   # Determines if we should publish/announce
   host:
     needs:
@@ -220,25 +317,28 @@ jobs:
       - build-global-artifacts
     # Only run if we're "publishing", and only if plan, local and global didn't fail (skipped is fine)
     if: ${{ always() && needs.plan.result == 'success' && needs.plan.outputs.publishing == 'true' && (needs.build-global-artifacts.result == 'skipped' || needs.build-global-artifacts.result == 'success') && (needs.build-local-artifacts.result == 'skipped' || needs.build-local-artifacts.result == 'success') }}
+    permissions:
+      contents: write
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     runs-on: "ubuntu-22.04"
+    timeout-minutes: 15
     outputs:
       val: ${{ steps.host.outputs.manifest }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
           submodules: recursive
       - name: Install cached dist
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           name: cargo-dist-cache
           path: ~/.cargo/bin/
       - run: chmod +x ~/.cargo/bin/dist
       # Fetch artifacts from scratch-storage
       - name: Fetch artifacts
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           pattern: artifacts-*
           path: target/distrib/
@@ -251,14 +351,14 @@ jobs:
           cat dist-manifest.json
           echo "manifest=$(jq -c "." dist-manifest.json)" >> "$GITHUB_OUTPUT"
       - name: "Upload dist-manifest.json"
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           # Overwrite the previous copy
           name: artifacts-dist-manifest
           path: dist-manifest.json
       # Create a GitHub Release while uploading all files to it
       - name: "Download GitHub Artifacts"
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           pattern: artifacts-*
           path: artifacts
@@ -285,7 +385,9 @@ jobs:
       - host
     if: ${{ always() && needs.host.result == 'success' }}
     runs-on: "ubuntu-22.04"
+    timeout-minutes: 15
     permissions:
+      contents: read
       id-token: write
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -305,7 +407,7 @@ jobs:
             p.repository = { type: 'git', url: 'git+https://github.com/struct-dot-ai/logbox.git' };
             require('fs').writeFileSync('package.json', JSON.stringify(p, null, 2));
           "
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
           node-version: '24'
           registry-url: 'https://registry.npmjs.org'
@@ -324,10 +426,11 @@ jobs:
     # "host" however must run to completion, no skipping allowed!
     if: ${{ always() && needs.host.result == 'success' }}
     runs-on: "ubuntu-22.04"
+    timeout-minutes: 10
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
           submodules: recursive
