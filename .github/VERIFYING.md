@@ -6,8 +6,9 @@ can repeat the check. Identify the commit SHA, relevant environment, commands,
 and inputs. Compare the expected result with what you observed. Include a failure
 case or boundary when relevant and say what remains unverified.
 
-An existing CI run can supply this evidence. Link the exact step and point to the
-assertion or output demonstrating the behavior. For a change to docs, tests,
+CI can supply evidence from a runtime or integration probe beyond unit tests.
+Link its inputs, steps, and observed results; unit tests or a green job alone do
+not qualify. For a change to docs, tests,
 comments, or formatting alone, explain why runtime proof is unnecessary and say
 what you checked (for example, `Live verification: not needed — docs only`).
 
@@ -20,7 +21,7 @@ what you checked (for example, `Live verification: not needed — docs only`).
 | Git metadata (`src/git.rs`) | Run `logbox collect` inside a real git repo and outside a git repo (detached HEAD, non-git dir) and verify `logbox sessions --json` fields. |
 | MCP server (`src/server.rs`) | Launch `logbox serve` over stdio and send synthetic JSON-RPC tool requests (`list_logs`, `search_logs`, `list_sessions`, `session_stats`), showing valid and error responses. |
 | Release or CI workflows (`.github/workflows/*`) | Run `actionlint` locally and link the CI run exercising the changed workflow step. Note tag-only release steps that cannot run on PRs. |
-| Reviewer code (`.github/reviewer/*`) | Run the offline reviewer test suite and `mapper.py check`, report the test count and result, and when execution, GitHub API queries, or delivery change, include live or read-only integration probe results (or note what requires post-merge/maintainer rehearsal). |
+| Reviewer code (`.github/reviewer/*`) | Run the offline reviewer test suite and `mapper.py check`, report the test count and result, and when execution, GitHub API queries, or delivery change, run live or staging integration probes covering those paths and record any remaining verification limits explicitly. |
 
 ## Repository checks
 
