@@ -49,7 +49,11 @@ credentials already shared with `struct-dot-ai/logbox`:
   and `AZURE_OPENAI_KEY`.
 - Organization variable: `PR_REVIEW_BOT` (e.g. `struct-review[bot]`; the runtime
   normalizes a trailing `[bot]` suffix to the App slug).
-- Default Azure OpenAI resource: `homestead-ai-eastus2` with deployment `gpt-6.1-sol`.
+- Required Azure OpenAI resource variable: `STRUCT_REVIEW_AZURE_RESOURCE` (set at
+  the organization, repository, or `struct-review` environment level; must point
+  to an approved Azure OpenAI resource with a deployment named `gpt-6.1-sol`).
+  The workflow fails closed before running Codex if this variable is unset or
+  invalid.
 
 To isolate credentials into a repository environment matching `struct-dot-ai/struct`,
 optionally configure the `struct-review` environment (restricted to branch `main`):

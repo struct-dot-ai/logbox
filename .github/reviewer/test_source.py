@@ -83,6 +83,33 @@ class GitReview(unittest.TestCase):
         self.assertIn('-c http.proactiveAuth=basic fetch --no-tags origin "+refs/pull/$PR_NUMBER/head:refs/remotes/pr/head"', fetch)
         self.assertNotIn("GH_TOKEN", rest.split("      - id: deliver", 1)[0])
 
+    def test_azure_resource_requires_explicit_variable_and_fails_closed(self):
+        workflow = (Path(__file__).resolve().parents[1] / "workflows/struct-review.yml").read_text()
+        feedback = workflow.split("\n  feedback:\n", 1)[1].split("\n  finish:\n", 1)[0]
+        self.assertIn("AZURE_RESOURCE: ${{ vars.STRUCT_REVIEW_AZURE_RESOURCE }}\n", feedback)
+        self.assertIn(
+            "responses-api-endpoint: https://${{ vars.STRUCT_REVIEW_AZURE_RESOURCE }}.openai.azure.com/openai/v1/responses\n",
+            feedback,
+        )
+        source_step = feedback.split("      - id: source\n", 1)[1].split("      - name: Review trusted base", 1)[0]
+        guard = textwrap.dedent(source_step.split("        run: |\n", 1)[1]).split("python3 ", 1)[0]
+        for value, snippet in (
+            ("", "must be configured"),
+            ("bad.host", "valid Azure OpenAI resource name"),
+        ):
+            with self.subTest(value=value):
+                result = subprocess.run(
+                    ["bash", "-c", guard], capture_output=True, text=True,
+                    env=dict(os.environ, AZURE_RESOURCE=value),
+                )
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(snippet, result.stderr)
+        ok = subprocess.run(
+            ["bash", "-c", guard], capture_output=True, text=True,
+            env=dict(os.environ, AZURE_RESOURCE="example-azure-resource"),
+        )
+        self.assertEqual(ok.returncode, 0)
+
     def test_large_docs_changes_check_git_modes_and_both_blobs_at_delivery(self):
         from test_review import BOT
         from test_verdict import file, snapshot
