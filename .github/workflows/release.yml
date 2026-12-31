@@ -63,17 +63,7 @@ jobs:
           submodules: recursive
       - name: Install dist
         shell: bash
-        run: |
-          set -euo pipefail
-          archive="$RUNNER_TEMP/cargo-dist-x86_64-unknown-linux-gnu.tar.xz"
-          curl --proto '=https' --tlsv1.2 --fail --silent --show-error --location --retry 3 \
-            https://github.com/axodotdev/cargo-dist/releases/download/v0.31.0/cargo-dist-x86_64-unknown-linux-gnu.tar.xz \
-            -o "$archive"
-          echo "cd355dab0b4c02fb59038fef87655550021d07f45f1d82f947a34ef98560abb8  $archive" | sha256sum -c -
-          mkdir -p "$HOME/.cargo/bin"
-          tar -xJf "$archive" -C "$HOME/.cargo/bin" --strip-components=1 cargo-dist-x86_64-unknown-linux-gnu/dist
-          chmod +x "$HOME/.cargo/bin/dist"
-          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+        run: bash .github/scripts/install-dist.sh x86_64-unknown-linux-gnu
       - name: Cache dist
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
@@ -133,76 +123,13 @@ jobs:
       - name: Install Rust non-interactively if not already installed
         if: ${{ matrix.container }}
         shell: sh
-        run: |
-          set -eu
-          if ! command -v cargo > /dev/null 2>&1; then
-            case "$(uname -m)" in
-              x86_64)
-                rustup_arch="x86_64-unknown-linux-gnu"
-                rustup_sha256="dd881cd289f588cae10e098b675fe77e2dc66cba7246a2ef2381f33a0f363c13"
-                ;;
-              aarch64|arm64)
-                rustup_arch="aarch64-unknown-linux-gnu"
-                rustup_sha256="62688ed6e38d7331725d3d7d6029811188350be85d74f07f6edf22929a8a9125"
-                ;;
-              *)
-                echo "Unsupported architecture: $(uname -m)" >&2
-                exit 1
-                ;;
-            esac
-            rustup_bin="$RUNNER_TEMP/rustup-init"
-            curl --proto '=https' --tlsv1.2 --fail --silent --show-error --location --retry 3 \
-              "https://static.rust-lang.org/rustup/archive/1.29.4/${rustup_arch}/rustup-init" \
-              -o "$rustup_bin"
-            echo "${rustup_sha256}  ${rustup_bin}" | sha256sum -c -
-            chmod +x "$rustup_bin"
-            "$rustup_bin" -y
-            echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
-          fi
+        run: sh .github/scripts/install-rustup.sh
       - name: Install dist (Unix)
         if: runner.os != 'Windows'
         shell: bash
         env:
           DIST_HOST: ${{ matrix.host }}
-        run: |
-          set -euo pipefail
-          case "$DIST_HOST" in
-            aarch64-apple-darwin)
-              sha256="decb01c64c12501931c3cac3111b368a7f48adf8d9e65455c08e5757b9a1fd6f"
-              ;;
-            aarch64-unknown-linux-gnu)
-              sha256="382cc29ff91ef12a5bf78ad8ee1804661d24e2fbe64b1bdedd6078723b677ae5"
-              ;;
-            aarch64-unknown-linux-musl)
-              sha256="2ce8104f4e10cbcb4b46eb892dd17b84237d8477f2de7aa024ce5a897447a489"
-              ;;
-            x86_64-apple-darwin)
-              sha256="fd4d8f9f07802359cbcdc52bac3abd7d5201c4b73a7cbcdd6faca2232a389f0c"
-              ;;
-            x86_64-unknown-linux-gnu)
-              sha256="cd355dab0b4c02fb59038fef87655550021d07f45f1d82f947a34ef98560abb8"
-              ;;
-            x86_64-unknown-linux-musl)
-              sha256="1d46b93a785e8b666c0e7add581d747d53c3f29589cc3ef9aee60341ad899023"
-              ;;
-            *)
-              echo "Unsupported cargo-dist host: $DIST_HOST" >&2
-              exit 1
-              ;;
-          esac
-          archive="$RUNNER_TEMP/cargo-dist-${DIST_HOST}.tar.xz"
-          curl --proto '=https' --tlsv1.2 --fail --silent --show-error --location --retry 3 \
-            "https://github.com/axodotdev/cargo-dist/releases/download/v0.31.0/cargo-dist-${DIST_HOST}.tar.xz" \
-            -o "$archive"
-          if command -v sha256sum > /dev/null 2>&1; then
-            echo "${sha256}  ${archive}" | sha256sum -c -
-          else
-            echo "${sha256}  ${archive}" | shasum -a 256 -c -
-          fi
-          mkdir -p "$HOME/.cargo/bin"
-          tar -xJf "$archive" -C "$HOME/.cargo/bin" --strip-components=1 "cargo-dist-${DIST_HOST}/dist"
-          chmod +x "$HOME/.cargo/bin/dist"
-          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+        run: bash .github/scripts/install-dist.sh "$DIST_HOST"
       - name: Install dist (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
@@ -407,7 +334,7 @@ jobs:
             p.repository = { type: 'git', url: 'git+https://github.com/struct-dot-ai/logbox.git' };
             require('fs').writeFileSync('package.json', JSON.stringify(p, null, 2));
           "
-      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '24'
           registry-url: 'https://registry.npmjs.org'
