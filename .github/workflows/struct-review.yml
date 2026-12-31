@@ -1,0 +1,213 @@
+name: Struct Review
+run-name: "Struct Review • PR #${{ github.event.issue.number }} by ${{ github.actor }}"
+on:
+  # Use the default branch workflow and policy. Never check out the proposed revision.
+  issue_comment:
+    types: [created]
+
+permissions:
+  contents: read
+  issues: read
+  pull-requests: read
+  checks: read
+
+jobs:
+  begin:
+    if: >-
+      github.repository == 'struct-dot-ai/logbox' &&
+      contains(fromJSON('["feedback","approve"]'), vars.STRUCT_REVIEW_MODE || 'feedback') &&
+      github.run_attempt == 1 &&
+      github.event_name == 'issue_comment' && github.event.issue.pull_request &&
+      github.event.sender.type == 'User' &&
+      (github.event.comment.body == '/review' || startsWith(github.event.comment.body, '/review ')) &&
+      contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)
+    # Coalesce duplicate requests only. An older event must never cancel a newer head.
+    # Stale heads are discarded on collection and immediately before delivery.
+    concurrency:
+      group: struct-review-${{ github.event.issue.number }}-${{ github.event.comment.id }}
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      # Reactions and labels on PRs can require PR write even with issues write.
+      pull-requests: write
+      issues: write
+    outputs:
+      target: ${{ steps.start.outputs.target }}
+      reaction: ${{ steps.start.outputs.reaction }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          submodules: false
+      - id: start
+        name: Authorize maintainer and mark the requested head in progress
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B .github/reviewer/status.py begin
+
+  # Persist the selected target in begin before allocating a check. The check
+  # and analysis can start independently and cleanup can recover a missing ID.
+  progress:
+    needs: begin
+    if: needs.begin.outputs.target != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      checks: write
+    outputs:
+      check: ${{ steps.progress.outputs.check }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          submodules: false
+      - id: progress
+        name: Open the review check on the selected commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET: ${{ needs.begin.outputs.target }}
+        run: python3 -B .github/reviewer/status.py progress
+
+  feedback:
+    needs: begin
+    if: needs.begin.result == 'success' && needs.begin.outputs.target != '' && github.run_attempt == 1
+    outputs:
+      review_state: ${{ steps.deliver.outputs.review_state }}
+      skip_code: ${{ steps.deliver.outputs.skip_code || steps.source.outputs.skip_code || steps.collect.outputs.skip_code || steps.policy.outputs.skip_code }}
+    # Serialize collection through delivery. Each fresh review must see the
+    # preceding receipt before it decides whether to supersede an approval.
+    concurrency:
+      group: struct-review-feedback-${{ github.event.issue.number }}
+      cancel-in-progress: false
+    environment: struct-review
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      STRUCT_REVIEW_MODE: ${{ vars.STRUCT_REVIEW_MODE || 'feedback' }}
+      APP_SLUG: ${{ vars.STRUCT_REVIEW_APP_SLUG || vars.PR_REVIEW_BOT || 'struct-review' }}
+    steps:
+      - id: base
+        name: Pin trusted main when the analysis runner starts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          revision=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
+          [[ "$revision" =~ ^[0-9a-f]{40}$ ]]
+          echo "sha=$revision" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: ${{ steps.base.outputs.sha }}
+          persist-credentials: false
+          submodules: false
+          fetch-depth: 0
+      - id: policy
+        name: Check workflow continuity before loading review inputs
+        run: |
+          set -euo pipefail
+          if git merge-base --is-ancestor "$GITHUB_SHA" HEAD &&
+             git diff --quiet "$GITHUB_SHA" HEAD -- .github/workflows/struct-review.yml; then
+            echo "current=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "skip_code=workflow" >> "$GITHUB_OUTPUT"
+          fi
+      - id: collect
+        if: steps.policy.outputs.current == 'true'
+        name: Authorize request and read PR metadata
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REVIEW_BASE: ${{ steps.base.outputs.sha }}
+          REVIEW_HEAD: ${{ needs.begin.outputs.target }}
+        run: python3 -B .github/reviewer/run.py collect
+      - name: Fetch the proposed commit with read-only access
+        if: steps.collect.outputs.eligible == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.issue.number }}
+        run: |
+          set -euo pipefail
+          [[ "$PR_NUMBER" =~ ^[0-9]+$ ]]
+          git -c credential.helper= -c 'credential.https://github.com.helper=!gh auth git-credential' \
+            -c http.proactiveAuth=basic fetch --no-tags origin "+refs/pull/$PR_NUMBER/head:refs/remotes/pr/head"
+      - id: source
+        name: Verify the requested source and prepare read-only context
+        if: steps.collect.outputs.eligible == 'true'
+        env:
+          AZURE_RESOURCE: ${{ vars.STRUCT_REVIEW_AZURE_RESOURCE || 'homestead-ai-eastus2' }}
+        run: |
+          set -euo pipefail
+          [[ "$AZURE_RESOURCE" =~ ^[a-zA-Z0-9-]{2,64}$ ]]
+          python3 -B .github/reviewer/source.py
+      - name: Review trusted base and proposed Git objects
+        if: steps.source.outputs.current == 'true'
+        timeout-minutes: 30
+        uses: openai/codex-action@52fe01ec70a42f454c9d2ebd47598f9fd6893d56 # v1.11
+        with:
+          allow-bots: false
+          allow-users: ${{ github.actor }}
+          openai-api-key: ${{ secrets.STRUCT_REVIEW_AZURE_KEY || secrets.AZURE_OPENAI_KEY }}
+          responses-api-endpoint: https://${{ vars.STRUCT_REVIEW_AZURE_RESOURCE || 'homestead-ai-eastus2' }}.openai.azure.com/openai/v1/responses
+          codex-version: 0.160.1
+          model: gpt-6.1-sol
+          effort: high
+          permission-profile: ':read-only'
+          safety-strategy: drop-sudo
+          codex-home: ${{ runner.temp }}/codex-home
+          prompt-file: ${{ runner.temp }}/review-prompt.md
+          output-schema-file: ${{ runner.temp }}/review-schema.json
+          output-file: ${{ runner.temp }}/codex-output.json
+      - name: Bind the structured response to the requested commits
+        if: steps.source.outputs.current == 'true'
+        run: python3 -B .github/reviewer/run.py validate
+      - id: app
+        if: steps.source.outputs.current == 'true'
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3
+        with:
+          client-id: ${{ vars.STRUCT_REVIEW_CLIENT_ID || secrets.PR_REVIEW_GH_APP_CLIENT_ID }}
+          private-key: ${{ secrets.STRUCT_REVIEW_PRIVATE_KEY || secrets.PR_REVIEW_GH_APP_PRIVATE_KEY }}
+          repositories: logbox
+          permission-pull-requests: write
+      - id: deliver
+        name: Recheck the revision and submit the policy decision
+        if: steps.source.outputs.current == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REVIEW_BASE: ${{ steps.base.outputs.sha }}
+          REVIEW_TOKEN: ${{ steps.app.outputs.token }}
+          ISSUED_APP_SLUG: ${{ steps.app.outputs.app-slug }}
+        run: python3 -B .github/reviewer/run.py deliver
+
+  finish:
+    needs: [begin, progress, feedback]
+    if: always() && github.run_attempt == 1 && (needs.begin.outputs.target != '' || needs.begin.result == 'failure' || needs.begin.result == 'cancelled')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      # Reactions and labels on PRs can require PR write even with issues write.
+      pull-requests: write
+      issues: write
+      checks: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          submodules: false
+      - name: Report the verified outcome on the PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET: ${{ needs.begin.outputs.target }}
+          SKIP_CODE: ${{ needs.feedback.outputs.skip_code }}
+          COMMENT_ID: ${{ github.event.comment.id }}
+          CHECK_ID: ${{ needs.progress.outputs.check }}
+          REACTION_ID: ${{ needs.begin.outputs.reaction }}
+          BEGIN_RESULT: ${{ needs.begin.result }}
+          JOB_RESULT: ${{ needs.feedback.result }}
+          REVIEW_STATE: ${{ needs.feedback.outputs.review_state }}
+        run: python3 -B .github/reviewer/status.py finish
