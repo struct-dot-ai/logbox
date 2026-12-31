@@ -38,9 +38,10 @@
         "before": {"type": "string", "minLength": 1, "maxLength": 360},
         "after": {"type": "string", "minLength": 1, "maxLength": 360},
         "confirmation_comment_id": {"type": "integer", "minimum": 0, "maximum": 9007199254740991},
+        "confirmation_kind": {"type": "string", "enum": ["", "issue", "inline", "review"]},
         "confirmation_quote": {"type": "string", "minLength": 0, "maxLength": 1000}
       },
-      "required": ["key", "kind", "title", "before", "after", "confirmation_comment_id", "confirmation_quote"],
+      "required": ["key", "kind", "title", "before", "after", "confirmation_comment_id", "confirmation_kind", "confirmation_quote"],
       "additionalProperties": false
     },
     "requirement": {

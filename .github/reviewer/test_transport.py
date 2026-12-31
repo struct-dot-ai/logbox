@@ -100,3 +100,41 @@ class ResponseTests(unittest.TestCase):
             output.getvalue(),
             "Review could not complete (HTTP 429). Human review required.\n",
         )
+
+    def test_discussion_paginates_review_threads_and_bounds_pages(self):
+        api = transport.GitHub("a" * 40, "100", "token")
+
+        def page(nodes, has_next, cursor=None):
+            return {
+                "data": {
+                    "repository": {
+                        "pullRequest": {
+                            "body": "PR body",
+                            "lastEditedAt": None,
+                            "editor": None,
+                            "reviewThreads": {
+                                "pageInfo": {"hasNextPage": has_next, "endCursor": cursor},
+                                "nodes": nodes,
+                            },
+                        }
+                    }
+                }
+            }
+
+        with patch(
+            "transport.request",
+            side_effect=[
+                page([{"isResolved": True}], True, "cur-1"),
+                page([{"isResolved": False}], False, None),
+            ],
+        ) as req:
+            threads, meta = api.discussion(8)
+            self.assertEqual(len(threads), 2)
+            self.assertEqual(meta["body"], "PR body")
+            self.assertEqual(
+                [c.args[3]["variables"]["after"] for c in req.call_args_list],
+                [None, "cur-1"],
+            )
+        with patch("transport.request", return_value=page([{"isResolved": True}], True, "cur")):
+            with self.assertRaisesRegex(ValueError, "Too many review threads"):
+                api.discussion(8)

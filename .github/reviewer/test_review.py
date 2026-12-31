@@ -627,7 +627,7 @@ class Flow(unittest.TestCase):
                 key=f"choice-{i}", kind="product",
                 title=f"Choice {i}".ljust(120, "x"),
                 before="a" * 360, after=f"Proposal {i}".ljust(360, "b"),
-                confirmation_comment_id=0, confirmation_quote="",
+                confirmation_comment_id=0, confirmation_kind="", confirmation_quote="",
             ))
             result["requirements"].append(dict(
                 row, key=f"rule-{i}", title=f"Rule {i}".ljust(160, "x"),
@@ -690,7 +690,7 @@ class Flow(unittest.TestCase):
                     result["decisions"] = [dict(
                         key="timeout", kind="product", title="Timeout", before="Fixed deadline",
                         after="Configurable deadline", confirmation_comment_id=0,
-                        confirmation_quote="", path=PATH, line=42,
+                        confirmation_kind="", confirmation_quote="", path=PATH, line=42,
                     )]
                 _, metadata = self.collect()
                 bundle = dict(result=result, fingerprint=run.fingerprint(metadata, result))
@@ -1078,6 +1078,7 @@ class Flow(unittest.TestCase):
             "before": "Fixed at five seconds",
             "after": "Configurable timeout, default 5 seconds",
             "confirmation_comment_id": 0,
+            "confirmation_kind": "",
             "confirmation_quote": "",
             "path": FILE["filename"],
             "line": 6,
@@ -1117,14 +1118,14 @@ class Flow(unittest.TestCase):
         self.assertIn("Should Timeout", question["body"])
         self.assertFalse(question["maintainer"])
         self.assertTrue(answer["maintainer"])
-        choice.update(confirmation_quote="I confirm P1.", confirmation_comment_id=124)
+        choice.update(confirmation_quote="I confirm P1.", confirmation_comment_id=124, confirmation_kind="inline")
         done, _, _ = run.payload(revision, PR, packet, result, "3")
         self.assertIn("Confirmed by owner", done["body"])
         self.assertFalse(done["comments"])
         packet["previous"] = context.history(done["body"])["state"]
         # The reviewer marks the changed default as unconfirmed on this pass.
         choice.update(after="Configurable timeout, default 10 seconds",
-                      confirmation_quote="", confirmation_comment_id=0)
+                      confirmation_quote="", confirmation_comment_id=0, confirmation_kind="")
         changed, _, _ = run.payload(revision, PR, packet, result, "4")
         self.assertNotIn("Confirmed by owner", changed["body"])
         self.assertEqual(len(changed["comments"]), 1)
@@ -1201,4 +1202,23 @@ class Flow(unittest.TestCase):
         replies = [n for n in packet["comments"] if n["maintainer"]]
         self.assertEqual(
             [n["decision_hash"] for n in replies], ["1" * 64, "2" * 64, ""]
+        )
+
+    def test_cross_channel_same_numeric_id_collects_cleanly(self):
+        self.api.rows["issues/3/comments"].append(dict(
+            id=50, user=OWNER, body="Issue comment",
+            html_url=f"https://github.com/{context.REPOSITORY}/pull/3#issuecomment-50",
+        ))
+        self.api.rows["pulls/3/comments"].append(dict(
+            id=50, user=OWNER, body="Inline comment",
+            html_url=f"https://github.com/{context.REPOSITORY}/pull/3#discussion_r50",
+        ))
+        self.api.rows["pulls/3/reviews"].append(dict(
+            id=50, user=OWNER, body="Review body", state="COMMENTED",
+            html_url=f"https://github.com/{context.REPOSITORY}/pull/3#pullrequestreview-50",
+        ))
+        _, packet = self.collect()
+        self.assertEqual(
+            {(c["kind"], c["id"]) for c in packet["comments"]},
+            {("issue", 50), ("inline", 50), ("review", 50)},
         )

@@ -279,7 +279,7 @@ class GitReview(unittest.TestCase):
                 result["decisions"] = [dict(
                     key="include-end", kind="product", title="Include the last line",
                     before="Skip the last line", after="Include the last line",
-                    confirmation_comment_id=0, confirmation_quote="", path=path, line=50000,
+                    confirmation_comment_id=0, confirmation_kind="", confirmation_quote="", path=path, line=50000,
                 )]
                 result["requirements"][0].update(change="changed", decision_key="include-end")
                 (directory / "codex-output.json").write_text(json.dumps(result))

@@ -240,13 +240,17 @@ def history(c):
     validate(old["findings"], dict(SCHEMA["properties"]["findings"], maxItems=50 + bool(overflow)))
     ids = set()
     for d in old["decisions"]:
+        # Accept earlier history markers written before confirmation_kind existed.
+        normalized = dict(d)
+        normalized.setdefault("confirmation_kind", "")
         validate(
-            {k: d[k] for k in DEFS["decision"]["required"] if k != "confirmation_quote"}
+            {k: normalized[k] for k in DEFS["decision"]["required"] if k != "confirmation_quote"}
             | {"confirmation_quote": ""},
             DEFS["decision"],
         )
         require(
-            d.keys() == (set(DEFS["decision"]["required"]) - {"confirmation_quote"}) | {"id", "reply_hash"}
+            normalized.keys()
+            == (set(DEFS["decision"]["required"]) - {"confirmation_quote"}) | {"id", "reply_hash"}
         )
         prefix = KINDS[d["kind"]]
         require(
@@ -274,18 +278,23 @@ def replies(c, old):
     ids = set()
     for comment in c["comments"]:
         number = comment["id"]
-        require(type(number) is int and number > 0 and number not in ids)
-        ids.add(number)
+        require(type(number) is int and number > 0)
         url = comment["url"]
         match = COMMENT.fullmatch(url.removeprefix(prefix)) if url.startswith(prefix) else None
         if not match or str(number) != match[2]:
             continue
         stream = match[1]
+        kind = STREAMS[stream]
+        if "kind" in comment:
+            require(comment["kind"] == kind)
+        key = (kind, number)
+        require(key not in ids)
+        ids.add(key)
         seen[stream] = max(seen.get(stream, 0), number)
         author = comment["author"].casefold()
         if comment["maintainer"] is True and LOGIN.fullmatch(author):
             require(type(comment["body"]) is str)
-            comments[number] = (stream, comment)
+            comments[key] = (stream, comment)
     return seen, comments
 
 
@@ -317,18 +326,20 @@ def decisions(result, old, state, comments, warnings, context):
             label = f"{prefix}{issued[prefix]}"
         same = last and all(last[k] == item[k] for k in ("title", "before", "after"))
         number = item["confirmation_comment_id"]
+        confirm_kind = item["confirmation_kind"]
         quote = item["confirmation_quote"]
-        require(not number or quote.strip())
-        record = {**item, "id": label, "confirmation_comment_id": 0, "reply_hash": ""}
+        require((number == 0 and confirm_kind == "") or (number > 0 and bool(confirm_kind) and bool(quote.strip())))
+        record = {**item, "id": label, "confirmation_comment_id": 0, "confirmation_kind": "", "reply_hash": ""}
         del record["confirmation_quote"]
         if not number and context.get("maintainer_description") is True:
             if cited(context["description"], quote):
                 record["reply_hash"] = "description:" + hashlib.sha256(quote.encode()).hexdigest()
-        elif number in comments:
-            _, reply = comments[number]
+        elif (confirm_kind, number) in comments:
+            _, reply = comments[(confirm_kind, number)]
             if cited(reply["body"], quote):
                 record.update(
                     confirmation_comment_id=number,
+                    confirmation_kind=confirm_kind,
                     reply_hash=hashlib.sha256(json.dumps(reply, sort_keys=True).encode()).hexdigest(),
                 )
         state["decisions"].append(record)

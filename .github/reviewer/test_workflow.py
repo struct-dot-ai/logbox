@@ -228,7 +228,7 @@ class Workflow(unittest.TestCase):
                         result["decisions"] = [dict(
                             key="timeout", kind="product", title="Timeout",
                             before="Fixed", after="Configurable", confirmation_comment_id=0,
-                            confirmation_quote="", path=reviewed, line=1,
+                            confirmation_kind="", confirmation_quote="", path=reviewed, line=1,
                         )]
                         result["requirements"][0].update(change="changed", decision_key="timeout")
                     (tmp / "codex-output.json").write_text(json.dumps(result))

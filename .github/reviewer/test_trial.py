@@ -22,6 +22,7 @@ def trial():
         "before": "Fixed at five seconds",
         "after": "Configurable timeout, default 5 seconds",
         "confirmation_comment_id": 0,
+        "confirmation_kind": "",
         "confirmation_quote": "",
         "path": FILE["filename"],
         "line": 6,
@@ -90,7 +91,7 @@ def trial():
     api.pr["body"] = (
         f"Delayed the receiver for 10 s.\nInstalled the candidate built at {HEAD}. {OBSERVATION}"
     )
-    choice.update(confirmation_comment_id=31, confirmation_quote=NATURAL)
+    choice.update(confirmation_comment_id=31, confirmation_kind="inline", confirmation_quote=NATURAL)
     requirement["live"] = cell("pass", live_detail())
     row["findings"] = []
     deliver(command())

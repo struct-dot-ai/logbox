@@ -407,7 +407,8 @@ class PolicyTests(unittest.TestCase):
 
     def test_current_error_survives_changed_decision_set(self):
         decision = dict(key="deadline", kind="product", title="Deadline", before="Fixed at 5s",
-                        after="Configurable timeout", confirmation_comment_id=0, confirmation_quote="")
+                        after="Configurable timeout", confirmation_comment_id=0,
+                        confirmation_kind="", confirmation_quote="")
         first = dict(sample_result(), decisions=[decision], findings=[finding()])
         first["requirements"][0].update(change="changed", decision_key="deadline")
         old = evaluate(first, snapshot())["state"]
@@ -425,7 +426,8 @@ class PolicyTests(unittest.TestCase):
         self.row.update(change="changed", decision_key="deadline")
         self.result["decisions"] = [dict(
             key="deadline", kind="product", title="Deadline", before="Fixed at 5s",
-            after="Configurable timeout", confirmation_comment_id=0, confirmation_quote="",
+            after="Configurable timeout", confirmation_comment_id=0,
+            confirmation_kind="", confirmation_quote="",
         )]
         old = evaluate(dict(self.result, findings=[finding("ERROR")]), snapshot())["state"]
         self.assertEqual(old["decisions"][0]["id"], "P1")
@@ -512,6 +514,7 @@ class ConfirmationTests(unittest.TestCase):
             "before": "Fixed at five seconds",
             "after": "Configurable timeout, default 5 seconds",
             "confirmation_comment_id": 0,
+            "confirmation_kind": "",
             "confirmation_quote": "",
         }
         self.result["decisions"] = [self.decision]
@@ -519,8 +522,10 @@ class ConfirmationTests(unittest.TestCase):
         self.first = evaluate(self.result, snapshot())
 
     def review(self, comment, previous=None, *, quote=None, others=()):
+        kind = comment.get("kind", "issue")
         self.decision.update(
             confirmation_comment_id=comment["id"],
+            confirmation_kind=kind,
             confirmation_quote=comment["body"] if quote is None else quote,
         )
         return evaluate(
@@ -549,7 +554,7 @@ class ConfirmationTests(unittest.TestCase):
         self.decision.update(after=first)
         self.result["decisions"].append(dict(
             self.decision, key="receipt", after=second,
-            confirmation_comment_id=123, confirmation_quote=q2,
+            confirmation_comment_id=123, confirmation_kind="issue", confirmation_quote=q2,
         ))
         output = self.review(note, quote=q1)
         self.assertEqual(output["verdict"], "APPROVE", output["summary"])
@@ -565,7 +570,7 @@ class ConfirmationTests(unittest.TestCase):
         quote = f"I confirm {proposal}"
         self.result["decisions"].append(dict(
             self.decision, key="receipt", after=proposal,
-            confirmation_comment_id=124, confirmation_quote=quote,
+            confirmation_comment_id=124, confirmation_kind="issue", confirmation_quote=quote,
         ))
         body = f"P1 was confirmed earlier.\r\n\r\n**P2**\r\n\r\n{quote}"
         answer = self.review(first, prior, others=[reply(body, 124)])
@@ -573,7 +578,7 @@ class ConfirmationTests(unittest.TestCase):
     def test_natural_language_and_one_source_for_several_choices(self):
         self.result["decisions"].append(dict(
             self.decision, key="retry", title="Retry", after="Use two attempts",
-            confirmation_comment_id=123, confirmation_quote="Ship both as described.",
+            confirmation_comment_id=123, confirmation_kind="issue", confirmation_quote="Ship both as described.",
         ))
         note = reply("Ship both as described.")
         result = self.review(note)
@@ -583,7 +588,7 @@ class ConfirmationTests(unittest.TestCase):
     def test_maintainer_author_can_confirm_but_cannot_self_approve(self):
         for kind, label, change in (("product", "P1", "changed"), ("architecture", "A1", "architecture")):
             with self.subTest(kind=kind):
-                self.decision.update(kind=kind, confirmation_comment_id=0, confirmation_quote="")
+                self.decision.update(kind=kind, confirmation_comment_id=0, confirmation_kind="", confirmation_quote="")
                 self.result["requirements"][0].update(
                     change=change, architecture=cell("accurate", "docs/design.md describes deadline ownership.")
                 )
@@ -610,7 +615,7 @@ class ConfirmationTests(unittest.TestCase):
             packet["previous"] = outcome["state"]
         for extra in (dict(description="Edited"), dict(maintainer_description=False)):
             self.assertEqual(evaluate(self.result, dict(packet, **extra))["verdict"], "REQUEST_CHANGES")
-        self.decision.update(confirmation_comment_id=123)
+        self.decision.update(confirmation_comment_id=123, confirmation_kind="issue")
         self.assertEqual(evaluate(self.result, snapshot(comments=[reply(body)]))["verdict"], "APPROVE")
 
     def test_association_authority_and_comment_integrity(self):
@@ -640,7 +645,7 @@ class ConfirmationTests(unittest.TestCase):
         # A later withdrawal changes the reviewer's assessment. Do not import
         # a confirmation from history, even when the first reply is still there.
         packet["comments"].append(reply("I withdraw my confirmation.", 125))
-        self.decision.update(confirmation_comment_id=0, confirmation_quote="")
+        self.decision.update(confirmation_comment_id=0, confirmation_kind="", confirmation_quote="")
         self.assertEqual(evaluate(self.result, packet)["verdict"], "REQUEST_CHANGES")
 
     def test_reclassified_decision_uses_a_fresh_label(self):
@@ -673,6 +678,26 @@ class ConfirmationTests(unittest.TestCase):
         note = reply("Keep the override.", kind="review", commit_id=BASE,
                      url=f"https://github.com/{REPO}/pull/42#pullrequestreview-123")
         self.assertIn("Confirmed by", self.review(note)["summary"])
+
+    def test_cross_channel_id_collisions_stay_distinct_and_legacy_history_loads(self):
+        issue_note = reply("Unrelated discussion.", 123, kind="issue",
+                           url=f"https://github.com/{REPO}/pull/42#issuecomment-123")
+        inline_note = reply("I confirm P1.", 123, kind="inline",
+                            url=f"https://github.com/{REPO}/pull/42#discussion_r123")
+        review_note = reply("Needs follow-up.", 123, kind="review",
+                            url=f"https://github.com/{REPO}/pull/42#pullrequestreview-123")
+        # Legacy history without confirmation_kind remains valid.
+        legacy_state = copy.deepcopy(self.first["state"])
+        del legacy_state["decisions"][0]["confirmation_kind"]
+        # Citing the inline channel resolves to inline_note even with identical ID 123 in issue/review.
+        approved = self.review(inline_note, legacy_state, others=(issue_note, review_note))
+        self.assertEqual(approved["verdict"], "APPROVE")
+        self.assertIn("#discussion_r123", approved["summary"])
+        self.assertEqual(approved["state"]["decisions"][0]["confirmation_kind"], "inline")
+        # Citing the wrong channel (issue) with inline's quote must not match.
+        self.decision.update(confirmation_comment_id=123, confirmation_kind="issue", confirmation_quote="I confirm P1.")
+        wrong = evaluate(self.result, snapshot(previous=legacy_state, comments=[issue_note, inline_note, review_note]))
+        self.assertEqual(wrong["verdict"], "REQUEST_CHANGES")
 
 
 if __name__ == "__main__":

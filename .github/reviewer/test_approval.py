@@ -307,7 +307,7 @@ class Delivery(unittest.TestCase):
         result["decisions"] = [dict(
             key="timeout", kind="product", title="Shutdown deadline",
             before="Unbounded shutdown", after=proposal, confirmation_comment_id=124,
-            confirmation_quote=quote, path=file()["filename"], line=1,
+            confirmation_kind="issue", confirmation_quote=quote, path=file()["filename"], line=1,
         )]
         event = command()
         _, metadata = run.review_context(api, event, BOT)

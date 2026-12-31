@@ -92,35 +92,43 @@ class GitHub:
         raise ValueError("Too many check runs for complete review")
 
     def discussion(self, number):
-        data = request(
-            "api.github.com",
-            "/graphql",
-            self.headers,
-            {
-                "query": """
-            query ReviewThreads($number: Int!) {
+        nodes = []
+        cursor = None
+        pr = None
+        for _ in range(10):
+            data = request(
+                "api.github.com",
+                "/graphql",
+                self.headers,
+                {
+                    "query": """
+            query ReviewThreads($number: Int!, $after: String) {
               repository(owner: "struct-dot-ai", name: "logbox") {
                 pullRequest(number: $number) {
                   body lastEditedAt
                   editor { ... on User { databaseId } }
-                  reviewThreads(first: 100) {
-                    pageInfo { hasNextPage }
+                  reviewThreads(first: 100, after: $after) {
+                    pageInfo { hasNextPage endCursor }
                     nodes { isResolved isOutdated path line comments(first: 1) { nodes { databaseId } } }
                   }
                 }
               }
             }
             """,
-                "variables": {"number": number},
-            },
-        )
-        if data.get("errors"):
-            raise RuntimeError("Could not check review threads")
-        pr = data["data"]["repository"]["pullRequest"]
-        result = pr["reviewThreads"]
-        if result["pageInfo"]["hasNextPage"]:
-            raise ValueError("Too many review threads for complete review")
-        return result["nodes"], pr
+                    "variables": {"number": number, "after": cursor},
+                },
+            )
+            if data.get("errors"):
+                raise RuntimeError("Could not check review threads")
+            pr = data["data"]["repository"]["pullRequest"]
+            result = pr["reviewThreads"]
+            nodes.extend(result["nodes"])
+            if not result["pageInfo"]["hasNextPage"]:
+                return nodes, pr
+            cursor = result["pageInfo"].get("endCursor")
+            if not cursor:
+                raise RuntimeError("Could not paginate review threads")
+        raise ValueError("Too many review threads for complete review")
 
 
 def provider_schema(schema):
