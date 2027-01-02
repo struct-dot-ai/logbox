@@ -50,3 +50,18 @@ jobs:
           COVERAGE=$(cat coverage.json | python3 -c "import sys,json; d=json.load(sys.stdin); t=d['data'][0]['totals']['lines']; print(f\"{t['percent']:.1f}\")")
           echo "Line coverage: ${COVERAGE}%"
           python3 -c "assert float('${COVERAGE}') >= 75.0, f'Coverage {${COVERAGE}}% is below 75% threshold'"
+
+  reviewer:
+    name: Reviewer Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - name: Validate engineering pages and review helpers
+        run: |
+          python3 -I .github/reviewer/mapper.py check --root .
+          python3 -B -m unittest discover -s .github/reviewer

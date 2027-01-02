@@ -1,0 +1,106 @@
+{
+  "type": "object",
+  "properties": {
+    "base_sha": {"$ref": "#/$defs/sha"},
+    "head_sha": {"$ref": "#/$defs/sha"},
+    "summary": {"type": "string", "minLength": 1, "maxLength": 1200},
+    "complete": {"type": "boolean"},
+    "decisions": {"type": "array", "items": {"$ref": "#/$defs/decision"}, "minItems": 0, "maxItems": 20},
+    "requirements": {"type": "array", "items": {"$ref": "#/$defs/requirement"}, "minItems": 1, "maxItems": 30},
+    "findings": {"type": "array", "items": {"$ref": "#/$defs/finding"}, "minItems": 0, "maxItems": 50},
+    "resolved": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "key": {"$ref": "#/$defs/key"},
+          "verified": {"type": "boolean"},
+          "evidence": {"type": "string", "minLength": 1, "maxLength": 600}
+        },
+        "required": ["key", "verified", "evidence"],
+        "additionalProperties": false
+      },
+      "minItems": 0,
+      "maxItems": 100
+    }
+  },
+  "required": ["base_sha", "head_sha", "summary", "complete", "decisions", "requirements", "findings", "resolved"],
+  "additionalProperties": false,
+  "$defs": {
+    "sha": {"type": "string", "pattern": "^[0-9a-f]{40}$"},
+    "key": {"type": "string", "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$", "maxLength": 64},
+    "decision": {
+      "type": "object",
+      "properties": {
+        "key": {"$ref": "#/$defs/key"},
+        "kind": {"type": "string", "enum": ["product", "architecture"]},
+        "title": {"type": "string", "minLength": 1, "maxLength": 120},
+        "before": {"type": "string", "minLength": 1, "maxLength": 360},
+        "after": {"type": "string", "minLength": 1, "maxLength": 360},
+        "confirmation_comment_id": {"type": "integer", "minimum": 0, "maximum": 9007199254740991},
+        "confirmation_kind": {"type": "string", "enum": ["", "issue", "inline", "review"]},
+        "confirmation_quote": {"type": "string", "minLength": 0, "maxLength": 1000}
+      },
+      "required": ["key", "kind", "title", "before", "after", "confirmation_comment_id", "confirmation_kind", "confirmation_quote"],
+      "additionalProperties": false
+    },
+    "requirement": {
+      "type": "object",
+      "properties": {
+        "key": {"$ref": "#/$defs/key"},
+        "title": {"type": "string", "minLength": 1, "maxLength": 160},
+        "change": {
+          "type": "string",
+          "enum": ["preserved", "restored", "new", "changed", "removed", "architecture", "unclear", "non_behavioral"]
+        },
+        "decision_key": {"type": "string", "minLength": 0, "maxLength": 64},
+        "product": {"$ref": "#/$defs/docs"},
+        "architecture": {"$ref": "#/$defs/docs"},
+        "code": {
+          "type": "object",
+          "properties": {
+            "status": {"type": "string", "enum": ["covered", "missing", "na"]},
+            "detail": {"type": "string", "minLength": 1, "maxLength": 650}
+          },
+          "required": ["status", "detail"],
+          "additionalProperties": false
+        },
+        "tests": {"$ref": "#/$defs/check"},
+        "live": {"$ref": "#/$defs/check"}
+      },
+      "required": ["key", "title", "change", "decision_key", "product", "architecture", "code", "tests", "live"],
+      "additionalProperties": false
+    },
+    "docs": {
+      "type": "object",
+      "properties": {
+        "status": {"type": "string", "enum": ["updated", "accurate", "missing", "na"]},
+        "detail": {"type": "string", "minLength": 1, "maxLength": 650}
+      },
+      "required": ["status", "detail"],
+      "additionalProperties": false
+    },
+    "check": {
+      "type": "object",
+      "properties": {
+        "status": {"type": "string", "enum": ["pass", "fail", "missing", "na"]},
+        "detail": {"type": "string", "minLength": 1, "maxLength": 650}
+      },
+      "required": ["status", "detail"],
+      "additionalProperties": false
+    },
+    "finding": {
+      "type": "object",
+      "properties": {
+        "key": {"$ref": "#/$defs/key"},
+        "severity": {"type": "string", "enum": ["INFO", "WARNING", "ERROR"]},
+        "path": {"type": "string", "minLength": 0, "maxLength": 512},
+        "start_line": {"type": "integer", "minimum": 0, "maximum": 9007199254740991},
+        "line": {"type": "integer", "minimum": 0, "maximum": 9007199254740991},
+        "body": {"type": "string", "minLength": 1, "maxLength": 1300}
+      },
+      "required": ["key", "severity", "path", "start_line", "line", "body"],
+      "additionalProperties": false
+    }
+  }
+}

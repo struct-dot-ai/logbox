@@ -5,7 +5,7 @@
 # own PR. This mirrors village-chat/edgedive-monorepo's CODEOWNERS, which lists
 # the same people. The monorepo lists only sensitive paths because an AI reviewer
 # may approve the rest there. This repository's AI reviewer
-# (.github/workflows/pr-review.yml) may approve too, but GitHub never counts an
+# (.github/workflows/struct-review.yml) may approve too, but GitHub never counts an
 # App's approval as a code-owner review, and everything here ships to
 # customers, so every path stays owned. See .github/PR_REVIEW_POLICY.md.
 #
