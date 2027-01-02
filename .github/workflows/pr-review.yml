@@ -37,7 +37,7 @@ jobs:
     steps:
       - name: Authorize the /review request
         id: authorize
-        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           REVIEW_BOT: ${{ vars.PR_REVIEW_BOT || 'review-monkey[bot]' }}
         with:
@@ -190,7 +190,7 @@ jobs:
 
       - name: Add initial reaction
         id: initial_reaction
-        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
           github-token: ${{ steps.review-gh-start.outputs.token }}
           script: |
@@ -241,7 +241,7 @@ jobs:
       # head SHA so the review shows in the PR's Checks.
       - name: Start check run
         id: check
-        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           HEAD_SHA: ${{ steps.meta.outputs.head_sha }}
         with:
@@ -262,7 +262,7 @@ jobs:
       # the PR must not be able to supply them. The reviewer reads PR files as
       # git objects.
       - name: Checkout base commit
-        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ steps.meta.outputs.base_sha }}
           fetch-depth: 0
@@ -314,7 +314,7 @@ jobs:
         timeout-minutes: 30
         # Same pin as village-chat/edgedive-monorepo: v1.12 hangs
         # (openai/codex-action#150 / #169).
-        uses: openai/codex-action@52fe01ec70a42f454c9d2ebd47598f9fd6893d56 # v1.11
+        uses: openai/codex-action@72a8252ca7bc8723ad872daa57b92783c378dc11 # v1.16
         with:
           # The Authorize job already decided who may run this; pass the
           # commenter it accepted to the action's own access check. A bot gets
@@ -787,7 +787,7 @@ jobs:
 
       - name: Post Codex feedback
         id: post
-        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           HEAD_SHA: ${{ steps.meta.outputs.head_sha }}
           REACTION_ID: ${{ steps.initial_reaction.outputs.reaction_id }}
@@ -1217,7 +1217,7 @@ jobs:
 
       - name: Handle failure
         if: failure() && steps.review-gh-write.outputs.token
-        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           REACTION_ID: ${{ steps.initial_reaction.outputs.reaction_id }}
         with:
@@ -1251,7 +1251,7 @@ jobs:
       # Close out the App-owned `PR Review` check.
       - name: Finish check run
         if: always() && steps.check.outputs.check_run_id && steps.review-gh-write.outputs.token
-        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           CHECK_RUN_ID: ${{ steps.check.outputs.check_run_id }}
           JOB_STATUS: ${{ job.status }}
