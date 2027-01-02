@@ -111,7 +111,7 @@ impl LogboxService {
         );
         let json = serde_json::to_string_pretty(&results)
             .map_err(|e| mcp_err(format!("Failed to serialize: {}", e)))?;
-        Ok(CallToolResult::success(vec![Content::text(json)]))
+        Ok(CallToolResult::success(vec![ContentBlock::text(json)]))
     }
 
     #[tool(description = "Find dev server log lines matching a keyword (case-insensitive substring match). Use this to locate specific events like errors, status codes, or request paths. Pair with list_logs: after finding a match, use list_logs with a time range around the match timestamp to see surrounding context.")]
@@ -133,7 +133,7 @@ impl LogboxService {
         );
         let json = serde_json::to_string_pretty(&results)
             .map_err(|e| mcp_err(format!("Failed to serialize: {}", e)))?;
-        Ok(CallToolResult::success(vec![Content::text(json)]))
+        Ok(CallToolResult::success(vec![ContentBlock::text(json)]))
     }
 
     #[tool(description = "List dev server log sessions. Each session represents one run of a dev server (one invocation of `logbox collect`), tagged with git repo, branch, commit SHA, and start time. Use this to find session IDs for filtering other queries.")]
@@ -153,7 +153,7 @@ impl LogboxService {
         );
         let json = serde_json::to_string_pretty(&results)
             .map_err(|e| mcp_err(format!("Failed to serialize: {}", e)))?;
-        Ok(CallToolResult::success(vec![Content::text(json)]))
+        Ok(CallToolResult::success(vec![ContentBlock::text(json)]))
     }
 
     #[tool(description = "Get summary stats for a dev server log session: total line count, time range, git branch, commit SHA, and repo. Defaults to the latest session if no session_id is provided.")]
@@ -166,27 +166,24 @@ impl LogboxService {
             Some(stats) => {
                 let json = serde_json::to_string_pretty(&stats)
                     .map_err(|e| mcp_err(format!("Failed to serialize: {}", e)))?;
-                Ok(CallToolResult::success(vec![Content::text(json)]))
+                Ok(CallToolResult::success(vec![ContentBlock::text(json)]))
             }
-            None => Ok(CallToolResult::success(vec![Content::text(
-                "No session found.".to_string(),
+            None => Ok(CallToolResult::success(vec![ContentBlock::text(
+                "No session found.",
             )])),
         }
     }
 
 }
 
-#[tool_handler]
+#[tool_handler(router = self.tool_router)]
 impl ServerHandler for LogboxService {
-    fn get_info(&self) -> ServerInfo {
-        ServerInfo {
-            protocol_version: ProtocolVersion::V_2024_11_05,
-            capabilities: ServerCapabilities::builder().enable_tools().build(),
-            server_info: Implementation::from_build_env(),
-            instructions: Some(
-                "logbox captures dev server logs to SQLite so you can query them. Logs are collected by piping dev server output through `logbox collect`. Use list_logs to browse consecutive log lines in a time range or from the end. Use search_logs to find lines matching a keyword. These two tools work well together: search first to find a specific event, then list_logs with a time range around it to see context.".to_string(),
-            ),
-        }
+    fn get_info(&self) -> ServerConfig {
+        ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
+            .with_protocol_version(ProtocolVersion::V_2024_11_05)
+            .with_instructions(
+                "logbox captures dev server logs to SQLite so you can query them. Logs are collected by piping dev server output through `logbox collect`. Use list_logs to browse consecutive log lines in a time range or from the end. Use search_logs to find lines matching a keyword. These two tools work well together: search first to find a specific event, then list_logs with a time range around it to see context.",
+            )
     }
 }
 

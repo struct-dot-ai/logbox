@@ -301,6 +301,18 @@ fn test_mcp_tools_list() {
     assert!(tool_names.contains(&"session_stats"));
 }
 
+fn mcp_tool_text(responses: &[serde_json::Value], id: u64) -> &str {
+    let tool_response = responses
+        .iter()
+        .find(|r| r["id"] == id)
+        .expect("no tools/call response");
+    assert_eq!(tool_response["result"]["isError"], false);
+    assert_eq!(tool_response["result"]["content"][0]["type"], "text");
+    tool_response["result"]["content"][0]["text"]
+        .as_str()
+        .expect("missing text content in tools/call response")
+}
+
 #[test]
 fn test_mcp_search_logs_tool() {
     let home = logbox_dir();
@@ -312,9 +324,84 @@ fn test_mcp_search_logs_tool() {
         r#"{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"search_logs","arguments":{"pattern":"ERROR"}}}"#,
     ]);
 
-    let tool_response = responses.iter().find(|r| r["id"] == 2).expect("no tools/call response");
-    let content_text = tool_response["result"]["content"][0]["text"].as_str().unwrap();
+    let content_text = mcp_tool_text(&responses, 2);
     let results: Vec<serde_json::Value> = serde_json::from_str(content_text).unwrap();
     assert_eq!(results.len(), 1);
     assert!(results[0]["line"].as_str().unwrap().contains("ERROR"));
+}
+
+#[test]
+fn test_mcp_list_logs_tool() {
+    let home = logbox_dir();
+    collect_lines(home.path(), &["line one", "line two"], true);
+
+    let responses = mcp_exchange(home.path(), &[
+        INIT_MSG,
+        INITIALIZED_MSG,
+        r#"{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"list_logs","arguments":{"limit":10}}}"#,
+    ]);
+
+    let content_text = mcp_tool_text(&responses, 2);
+    let results: Vec<serde_json::Value> = serde_json::from_str(content_text).unwrap();
+    assert_eq!(results.len(), 2);
+    assert_eq!(results[0]["line"].as_str().unwrap(), "line two");
+    assert_eq!(results[1]["line"].as_str().unwrap(), "line one");
+}
+
+#[test]
+fn test_mcp_list_sessions_tool() {
+    let home = logbox_dir();
+    collect_lines(home.path(), &["alpha", "beta"], true);
+
+    let responses = mcp_exchange(home.path(), &[
+        INIT_MSG,
+        INITIALIZED_MSG,
+        r#"{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"list_sessions","arguments":{}}}"#,
+    ]);
+
+    let content_text = mcp_tool_text(&responses, 2);
+    let sessions: Vec<serde_json::Value> = serde_json::from_str(content_text).unwrap();
+    assert_eq!(sessions.len(), 1);
+    assert_eq!(sessions[0]["log_count"].as_i64().unwrap(), 2);
+}
+
+#[test]
+fn test_mcp_session_stats_tool() {
+    let home = logbox_dir();
+    collect_lines(home.path(), &["a", "b", "c"], true);
+
+    let responses = mcp_exchange(home.path(), &[
+        INIT_MSG,
+        INITIALIZED_MSG,
+        r#"{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"session_stats","arguments":{}}}"#,
+    ]);
+
+    let content_text = mcp_tool_text(&responses, 2);
+    let stats: serde_json::Value = serde_json::from_str(content_text).unwrap();
+    assert_eq!(stats["total_lines"].as_i64().unwrap(), 3);
+}
+
+#[test]
+fn test_mcp_session_stats_empty() {
+    let home = logbox_dir();
+
+    let responses = mcp_exchange(home.path(), &[
+        INIT_MSG,
+        INITIALIZED_MSG,
+        r#"{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"session_stats","arguments":{}}}"#,
+    ]);
+
+    assert_eq!(mcp_tool_text(&responses, 2), "No session found.");
+}
+
+#[test]
+fn test_mcp_initialize_protocol_negotiation_and_instructions() {
+    let home = logbox_dir();
+    let init_2025 = r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"capabilities":{},"clientInfo":{"name":"test","version":"0.1.0"},"protocolVersion":"2025-11-25"}}"#;
+
+    let responses = mcp_exchange(home.path(), &[init_2025]);
+    let init_response = responses.iter().find(|r| r["id"] == 1).expect("no initialize response");
+    assert_eq!(init_response["result"]["protocolVersion"].as_str().unwrap(), "2025-11-25");
+    assert!(init_response["result"]["capabilities"]["tools"].is_object());
+    assert!(init_response["result"]["instructions"].as_str().unwrap().contains("logbox"));
 }
